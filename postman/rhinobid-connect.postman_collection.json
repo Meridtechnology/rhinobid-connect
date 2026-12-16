@@ -1,0 +1,265 @@
+{
+  "info": {
+    "name": "RhinoBid Connect API & MCP",
+    "description": "Official Postman v2.1 collection for RhinoBid Multi-Agent & Procurement API (REST + MCP Streamable HTTP). Set BASE_URL, RHINOBID_TOKEN, and RHINOBID_ORG_ID in your Postman environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "BASE_URL",
+      "value": "https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com"
+    },
+    {
+      "key": "RHINOBID_TOKEN",
+      "value": ""
+    },
+    {
+      "key": "RHINOBID_ORG_ID",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{RHINOBID_TOKEN}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01. List Bids",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/bids",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "bids"]
+        }
+      }
+    },
+    {
+      "name": "02. Create or Dedupe Bid",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Idempotency-Key", "value": "bid-{{$guid}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Fourniture et maintenance d'infrastructure reseau\",\n  \"organismName\": \"Collectivite Exemple\",\n  \"buyerReference\": \"AO-2026-042\",\n  \"deadlineLocalDate\": \"2027-02-15\",\n  \"deadlineLocalTime\": \"12:00\",\n  \"deadlineTimezone\": \"Europe/Paris\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/bids",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "bids"]
+        }
+      }
+    },
+    {
+      "name": "03. List Vault Documents (Freshness Check)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/vault/documents",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "vault", "documents"]
+        }
+      }
+    },
+    {
+      "name": "04. Poll Ordered Domain Events",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/events?afterSeq=0&limit=50",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "events"],
+          "query": [
+            { "key": "afterSeq", "value": "0" },
+            { "key": "limit", "value": "50" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "05. List Buyer Portal Connectors",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/connectors",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "connectors"]
+        }
+      }
+    },
+    {
+      "name": "06. List 25 Ecosystem Integrations Catalog",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/integrations/catalog",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "integrations", "catalog"]
+        }
+      }
+    },
+    {
+      "name": "07. Search BOAMP & TED Europe Notices",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"query\": \"cybersecurite infrastructure cloud\",\n  \"sources\": [\"boamp\", \"ted\"],\n  \"countryCode\": \"FR\",\n  \"limit\": 10\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/integrations/portals/search",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "integrations", "portals", "search"]
+        }
+      }
+    },
+    {
+      "name": "08. Lookup French Company (INSEE / Pappers)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"query\": \"552100554\",\n  \"applyToOrgProfile\": false\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/integrations/fr/company-lookup",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "integrations", "fr", "company-lookup"]
+        }
+      }
+    },
+    {
+      "name": "09. Generate DUME / ESPD European XML (UBL 2.2)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"procedureReference\": \"2026-MAPA-0042\",\n  \"buyerName\": \"Metropole Exemple\",\n  \"buyerCountryCode\": \"FR\",\n  \"roleInBid\": \"sole_bidder\",\n  \"confirmNoExclusionGrounds\": true\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/integrations/dume/generate",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "integrations", "dume", "generate"]
+        }
+      }
+    },
+    {
+      "name": "10. Get No-Code Automation Templates",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/integrations/automation/templates",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "integrations", "automation", "templates"]
+        }
+      }
+    },
+    {
+      "name": "11. Get 12-Month Treasury & Bank Guarantees Forecast",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/integrations/treasury/forecast",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "integrations", "treasury", "forecast"]
+        }
+      }
+    },
+    {
+      "name": "12. MCP Initialize (Streamable HTTP 2025-06-18)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": { \"name\": \"postman-client\", \"version\": \"1.0.0\" }\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/mcp",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "mcp"]
+        }
+      }
+    },
+    {
+      "name": "13. MCP List 14 Tools",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Organization-Id", "value": "{{RHINOBID_ORG_ID}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/list\",\n  \"params\": {}\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/mcp",
+          "host": ["{{BASE_URL}}"],
+          "path": ["v1", "mcp"]
+        }
+      }
+    }
+  ]
+}

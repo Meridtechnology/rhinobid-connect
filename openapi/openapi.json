@@ -1,0 +1,4403 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RhinoBid Multi-Agent & Procurement API",
+    "version": "2.0.0",
+    "description": "API officielle et serveur MCP Streamable HTTP (2025-06-18) de RhinoBid pour l'exploitation multi-entités (Algérie DZD, France/UE EUR et international) par agents autonomes. Toutes les décisions de direction (poursuite, prix, signature, GO de remise < 72 h, remplacement) restent strictement réservées aux humains habilités."
+  },
+  "servers": [
+    {
+      "url": "https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com",
+      "description": "RhinoBid (prod)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "AgentBearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "rb_agt_<hex>",
+        "description": "Jeton technique révocable émis depuis /v1/agents/tokens. Vérifié en direct à chaque requête (révocation immédiate)."
+      },
+      "UserSessionAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "OrganizationHeader": {
+        "name": "X-Organization-Id",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "description": "Contexte explicite d'entité (AG01). Toute divergence avec le jeton ou la session active est rejetée en HTTP 409."
+      },
+      "IdempotencyKeyHeader": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "description": "Clé d'idempotence métier (AG04). Même clé + même contenu = relecture ; même clé + contenu différent = HTTP 409."
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "error"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": false
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "BidDeadlinePatchRequest": {
+        "type": "object",
+        "required": [
+          "deadlineLocalDate",
+          "correctionReason"
+        ],
+        "properties": {
+          "deadlineLocalDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-02-15"
+          },
+          "deadlineLocalTime": {
+            "type": "string",
+            "example": "12:00"
+          },
+          "deadlineTimezone": {
+            "type": "string",
+            "example": "Europe/Paris"
+          },
+          "deadlineHasTime": {
+            "type": "boolean"
+          },
+          "correctionReason": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedCdcContributeRequest": {
+        "type": "object",
+        "required": [
+          "bidProjectId",
+          "cdcFileId",
+          "explicitOptInConfirmed",
+          "isPublicTenderConfirmed"
+        ],
+        "properties": {
+          "bidProjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cdcFileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "explicitOptInConfirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "isPublicTenderConfirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "monetizationTier": {
+            "type": "string",
+            "enum": [
+              "free_open",
+              "pro_included",
+              "unit_paid"
+            ]
+          },
+          "extractedTextSample": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "AgentBearerAuth": []
+    },
+    {
+      "UserSessionAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "Spécification OpenAPI 3.1 publique",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          }
+        }
+      }
+    },
+    "/v1/mcp": {
+      "post": {
+        "summary": "Serveur MCP Streamable HTTP (2025-06-18)",
+        "description": "JSON-RPC 2.0 sans état exposant 14 outils et 2 ressources avec les mêmes droits granulaires, masquage de champs, baux et garde-fous que l'API REST.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connectors": {
+      "get": {
+        "summary": "Registre des capacités réelles des connecteurs portails (AG09)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/roles": {
+      "get": {
+        "summary": "Catalogue des 8 rôles agents, scopes par défaut, masquages et actions réservées au dirigeant",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/tokens": {
+      "get": {
+        "summary": "Lister les jetons d'agents de l'entité (Direction uniquement)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer un jeton technique révocable pour un agent (Direction uniquement)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/tokens/{id}/revoke": {
+      "post": {
+        "summary": "Révoquer instantanément un jeton d'agent (Direction uniquement)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/tasks": {
+      "get": {
+        "summary": "Lister les tâches autorisées avec état de bail, version optimiste et progression (AG03)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/tasks/{id}/claim": {
+      "post": {
+        "summary": "Réserver atomiquement une tâche avec bail et version optimiste (AG03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/tasks/{id}/heartbeat": {
+      "post": {
+        "summary": "Prolonger le bail et enregistrer l'avancement d'une tâche (AG03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/tasks/{id}/complete": {
+      "post": {
+        "summary": "Clôturer une tâche avec résultat structuré et idempotence (AG03 + AG04)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/tasks/{id}/release": {
+      "post": {
+        "summary": "Libérer proprement un bail de tâche avec note de reprise (AG03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/bids/{bidId}/decisions": {
+      "post": {
+        "summary": "Demander une des 5 décisions de direction (poursuite, prix, signature, GO remise < 72h, remplacement)",
+        "parameters": [
+          {
+            "name": "bidId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/approvals/{id}/decide": {
+      "post": {
+        "summary": "Valider ou refuser une décision de direction (Humain habilité uniquement, interdit aux agents)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/approvals/{id}/revoke": {
+      "post": {
+        "summary": "Révoquer immédiatement un accord déjà donné (Humain habilité uniquement)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/bids/{bidId}/suspend": {
+      "post": {
+        "summary": "Suspendre immédiatement toute remise sur un dossier et révoquer ses GO actifs (DE01)",
+        "parameters": [
+          {
+            "name": "bidId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/bids/{bidId}/submission-guard": {
+      "get": {
+        "summary": "Évaluer en lecture le garde-fou DE01 + DE04 avant toute transmission",
+        "parameters": [
+          {
+            "name": "bidId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids": {
+      "get": {
+        "summary": "Lister les dossiers AO de l'entité (avec masquage de champs selon le rôle agent)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer ou dédupliquer un dossier AO (VE03 fuseaux IANA, VE04 anti-doublon, AG04 idempotence)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/submissions/{submissionId}/mark-uncertain": {
+      "post": {
+        "summary": "Basculer un dépôt interrompu en ENVOI_INCERTAIN et bloquer tout second essai (DE04)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "submissionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/submissions/{submissionId}/reconcile": {
+      "post": {
+        "summary": "Rapprocher un envoi incertain après contrôle humain de l'historique portail (DE04)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "submissionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault/documents": {
+      "get": {
+        "summary": "Lister les pièces actives du coffre, leur fraîcheur calendaire et les téléversements incomplets (CF01 + CF02)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "summary": "Lire le journal ordonné d'événements métier par curseur seq (AG06)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/ack": {
+      "post": {
+        "summary": "Accuser réception d'un curseur seq pour reprise fiable après panne (AG06)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sync/import": {
+      "post": {
+        "summary": "Importer un registre local en simulation (dryRun: true) ou réel sans écraser prix ni refus humains (AG07)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sync/export": {
+      "get": {
+        "summary": "Exporter les dossiers en JSON ou CSV avec dates, fuseaux, liens et respect des masquages agent (AG07)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/org/profile/localization": {
+      "get": {
+        "summary": "Lire la localisation FR/EU (NAF/APE, CPV, territoires) et la capacité RH interne vs externes (FR02 + FR05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Mettre à jour la localisation FR/EU et l'effectif salarié déclaré sans fusionner les externes (FR02 + FR05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault/documents/{id}/metadata": {
+      "patch": {
+        "summary": "Corriger portée de réutilisation, sensibilité, dates et motif d'audit d'une pièce coffre-fort (CF04 + CF05)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault/documents/{id}/check-attach": {
+      "post": {
+        "summary": "Vérifier l'éligibilité d'attachement d'une pièce (blocage quarantaine, portée AO unique, sensibilité) (CF04 + PR05)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/missions": {
+      "get": {
+        "summary": "Lister les missions ESN / Freelance strictement séparées des compteurs marchés publics (VE05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer une opportunité de mission ESN / Freelance avec TJM, télétravail et client final (VE05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/missions/{id}/applications": {
+      "post": {
+        "summary": "Présenter un profil sur une mission ESN (bloqué si accord candidat ou CV anonymisé manquant) (VE05)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/requirements-matrix": {
+      "get": {
+        "summary": "Évaluer la matrice exigences DCE, lots, sources et pièces éliminatoires manquantes (OR01)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/workplan": {
+      "get": {
+        "summary": "Calculer le rétroplanning inversé depuis l'échéance officielle avec alertes de faisabilité (OR02)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/amendments": {
+      "post": {
+        "summary": "Enregistrer un rectificatif DCE et révoquer automatiquement les GO/signatures devenus périmés (OR03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sourcing/needs": {
+      "get": {
+        "summary": "Lister les besoins profils/partenaires d'un dossier sans exposer prix de vente ni marge (SO01)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Ouvrir un besoin profil unique dédupliqué avec plafond d'achat autorisé (SO01)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sourcing/candidates": {
+      "post": {
+        "summary": "Ajouter un profil au vivier avec justificatifs d'accord, disponibilité et CV anonymisé (SO03)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sourcing/candidates/{id}/mobilizability": {
+      "get": {
+        "summary": "Évaluer la mobilisabilité prouvée d'un profil du vivier (SO03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sourcing/candidates/{id}/audit-cv": {
+      "post": {
+        "summary": "Contrôler l'absence d'identité, coordonnées ou métadonnées dans un CV anonymisé (SO04)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sourcing/outreach": {
+      "post": {
+        "summary": "Planifier/envoyer un message de sourcing soumis au mandat, horaire ouvré, opt-out et confidentialité (SO02 + SO05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sourcing/outreach/{id}/reply": {
+      "post": {
+        "summary": "Enregistrer une réponse candidat/opt-out et stopper immédiatement toute relance automatique (SO05)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/knowledge/{id}/audit-reuse": {
+      "post": {
+        "summary": "Vérifier l'absence de fuite d'ancien client, marqueurs non complétés ou bloc périmé (PR01)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/package/validate-composition": {
+      "post": {
+        "summary": "Contrôler l'étanchéité candidature/technique/financier, brouillons et taille limite (PR02)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/pricing/consistency": {
+      "post": {
+        "summary": "Vérifier la cohérence BPU/DQE/DPGF/AE, le gel du prix validé et l'export client sans coûts internes (PR03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/pricing/{scenarioId}/lock-selling-price": {
+      "post": {
+        "summary": "Geler un prix de vente validé par la direction (Humain uniquement) (PR03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/qa-reviews": {
+      "get": {
+        "summary": "Consulter les contrôles qualité indépendants et la validité de l'empreinte du dossier (PR04)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Enregistrer une revue QA indépendante (auto-validation producteur bloquée) (PR04)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/security/scan-content": {
+      "post": {
+        "summary": "Analyser un texte/DCE importé contre les injections de consignes et fuites de secrets (PR05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/security/diagnostic-export": {
+      "get": {
+        "summary": "Exporter un diagnostic automatiquement nettoyé de tout secret ou donnée personnelle sensible (PR05)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/submissions/portal-preflight": {
+      "post": {
+        "summary": "Contrôler le portail cible avant tout chargement : dépôt existant, version DCE, session et étapes humaines (DE02)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/submissions/verify-portal-summary": {
+      "post": {
+        "summary": "Comparer le récapitulatif portail au pli préparé et vérifier la liaison au GO actif (DE03)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/submissions/versions": {
+      "get": {
+        "summary": "Lister toutes les versions de dépôt et distinguer dernier dépôt vérifié vs tentative incertaine (DE06)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/submissions/prepare-replacement": {
+      "post": {
+        "summary": "Préparer un remplacement en préservant l'ancien reçu et en exigeant un accord resubmission_replace (DE06)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/suivi/messages": {
+      "get": {
+        "summary": "Lister les courriers sécurisés acheteur et leur politique d'ouverture / recours (SU01)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Enregistrer une notification de courrier sécurisé dédupliquée sans date de recours inventée (SU01)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/suivi/messages/{id}/authorize-open": {
+      "post": {
+        "summary": "Autoriser humainement l'ouverture d'un courrier déclenchant un accusé externe (SU01, Humain uniquement)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/suivi/messages/{id}/analyze": {
+      "post": {
+        "summary": "Analyser un courrier sécurisé ouvert et calculer l'échéance sur base légale vérifiée (SU01)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/decision-queue": {
+      "get": {
+        "summary": "Consulter la file unique des décisions bloquantes direction triée par risque et échéance (SU02)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/supervision": {
+      "get": {
+        "summary": "Tableau de supervision par rôle : dernier succès, baux, retards, alertes uniques et verrous externes (AG10)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/supervision/tasks/{id}/control": {
+      "post": {
+        "summary": "Mettre en pause, reprendre, annuler ou réattribuer une tâche en supervision sans session concurrente (AG10, Humain uniquement)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cockpit/autonomy-kpis": {
+      "get": {
+        "summary": "Indicateurs réels d'autonomie, dépôts avec reçu vérifié, motifs de rejet et entonnoir Missions ESN par devise (SU03)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/governance/bids/{bidId}/handover-verified": {
+      "post": {
+        "summary": "Créer une passation unique de marché gagné après preuve (zéro facture/envoi auto) ou enregistrer un bilan de perte (SU04)",
+        "parameters": [
+          {
+            "name": "bidId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bids/{id}/deadline": {
+      "patch": {
+        "summary": "Corriger l'échéance locale, le fuseau IANA et resynchroniser les jalons d'un dossier AO existant (VE03)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BidDeadlinePatchRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cdc-library/contribute": {
+      "post": {
+        "summary": "Contribuer volontairement (opt-in humain) un CDC public nettoyé à la Bibliothèque CDC Mutualisée (Coffre 2)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedCdcContributeRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cdc-library/search": {
+      "get": {
+        "summary": "Rechercher en lecture seule dans la Bibliothèque CDC Mutualisée (uniquement CDC publics vérifiés et nettoyés)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/catalog": {
+      "get": {
+        "summary": "Catalogue des 25 connecteurs externes (Vagues 1, 2 et 3), statut chiffré et derniers journaux de synchronisation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/connections/{provider}": {
+      "put": {
+        "summary": "Configurer un connecteur (Odoo, Drive, SharePoint, CRM, Teams/Slack, Yousign/DocuSign, SAP/Sage/Pennylane, Jira/Asana/Monday, Agicap) — Direction uniquement",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Déconnecter et supprimer les identifiants chiffrés d'un connecteur — Direction uniquement",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/connections/{provider}/sync": {
+      "post": {
+        "summary": "Exécuter un test ou une synchronisation métier (CRM, catalogue prix, GED, handover contrat/tâches, trésorerie) avec support dryRun",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/fr/company-lookup": {
+      "post": {
+        "summary": "Rechercher une entreprise française (API officielle INSEE / Pappers) et préremplir l'entité FR en 1 clic",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/portals/search": {
+      "post": {
+        "summary": "Rechercher en direct des appels d'offres publics sur BOAMP (France) et TED (Union Européenne)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/portals/import": {
+      "post": {
+        "summary": "Importer un avis BOAMP ou TED en 1 clic dans Mes AO avec déduplication et idempotence",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/dume/generate": {
+      "post": {
+        "summary": "Générer un Document Unique de Marché Européen (DUME / ESPD UBL 2.2 XML) prérempli depuis le Profil 360",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/automation/templates": {
+      "get": {
+        "summary": "Récupérer les scénarios prêts à l'emploi n8n, Make et Zapier + URLs OpenAPI/MCP",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/signatures": {
+      "get": {
+        "summary": "Lister les parapheurs de signature électronique eIDAS (Yousign / DocuSign) de l'entité",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer un brouillon de parapheur de signature électronique (DC1/DC2, Acte d'Engagement, NDA, Procuration)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/signatures/{id}/send": {
+      "post": {
+        "summary": "Envoyer un parapheur réel de signature électronique — Direction humaine uniquement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/treasury/forecast": {
+      "get": {
+        "summary": "Calculer la projection trésorerie 12 mois, l'enveloppe cautions bancaires et les mainlevées attendues",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opération réussie (JSON structuré `ok: true`)"
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite au rôle ou réservée à un humain habilité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit d'entité, de version optimiste, de doublon ou d'idempotence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-rhinobid-agent-roles": [
+    {
+      "role": "veille",
+      "labelFr": "Agent Veille commerciale",
+      "descriptionFr": "Détection, qualification, déduplication et création de dossiers sans accès aux prix validés ni au dépôt.",
+      "defaultScopes": [
+        "bids:read",
+        "bids:write",
+        "radar:read",
+        "vault:read",
+        "events:read",
+        "events:ack",
+        "sync:read",
+        "sync:write",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "rib_iban",
+        "internal_margin",
+        "personal_identity"
+      ]
+    },
+    {
+      "role": "orchestrateur",
+      "labelFr": "Agent Orchestrateur",
+      "descriptionFr": "Planification, affectation de tâches, suivi d'avancement et demandes de validation sans auto-approbation.",
+      "defaultScopes": [
+        "bids:read",
+        "bids:write",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "vault:read",
+        "governance:read",
+        "governance:request_approval",
+        "events:read",
+        "events:ack",
+        "sync:read",
+        "sync:write",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "rib_iban",
+        "personal_identity"
+      ]
+    },
+    {
+      "role": "sourcing",
+      "labelFr": "Agent Sourcing",
+      "descriptionFr": "Identification des profils et sous-traitants dans le plafond d'achat autorisé, sans accès au prix de vente, à la marge interne, au RIB ni aux offres concurrentes.",
+      "defaultScopes": [
+        "bids:read",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "vault:read",
+        "events:read",
+        "events:ack",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "selling_price",
+        "internal_margin",
+        "rib_iban",
+        "competitor_quotes",
+        "bank_guarantees",
+        "personal_identity"
+      ]
+    },
+    {
+      "role": "producteur",
+      "labelFr": "Agent Producteur",
+      "descriptionFr": "Analyse des DCE et préparation des pièces administratives et techniques, sans droit d'approbation ni de dépôt final.",
+      "defaultScopes": [
+        "bids:read",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "vault:read",
+        "vault:write",
+        "governance:read",
+        "governance:request_approval",
+        "events:read",
+        "events:ack",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "rib_iban",
+        "internal_margin"
+      ]
+    },
+    {
+      "role": "chiffrage",
+      "labelFr": "Agent Chiffrage",
+      "descriptionFr": "Préparation des bordereaux, coûts et marges et demande de validation financière sans pouvoir geler ou déposer seul.",
+      "defaultScopes": [
+        "bids:read",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "pricing:read",
+        "pricing:write",
+        "governance:read",
+        "governance:request_approval",
+        "events:read",
+        "events:ack"
+      ],
+      "mandatoryRedactions": [
+        "rib_iban",
+        "personal_identity"
+      ]
+    },
+    {
+      "role": "controle",
+      "labelFr": "Agent Contrôle qualité",
+      "descriptionFr": "Revue indépendante de conformité et d'intégrité documentaire (lecture seule sur les pièces originales, jamais auto-approbateur).",
+      "defaultScopes": [
+        "bids:read",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "vault:read",
+        "pricing:read",
+        "governance:read",
+        "submissions:read",
+        "events:read",
+        "events:ack",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "rib_iban"
+      ]
+    },
+    {
+      "role": "depot",
+      "labelFr": "Agent Dépôt des plis",
+      "descriptionFr": "Préparation et transmission encadrée exclusivement sous accord GO direction valide (< 72 h) lié au manifeste scellé.",
+      "defaultScopes": [
+        "bids:read",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "vault:read",
+        "governance:read",
+        "submissions:read",
+        "submissions:prepare",
+        "submissions:execute",
+        "events:read",
+        "events:ack",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "internal_margin"
+      ]
+    },
+    {
+      "role": "suivi",
+      "labelFr": "Agent Suivi & Exploitation",
+      "descriptionFr": "Suivi des notifications, rapprochement registre/portail et mesure des résultats sans engagement commercial.",
+      "defaultScopes": [
+        "bids:read",
+        "tasks:read",
+        "tasks:claim",
+        "tasks:write",
+        "submissions:read",
+        "governance:read",
+        "events:read",
+        "events:ack",
+        "sync:read",
+        "sync:write",
+        "connectors:read"
+      ],
+      "mandatoryRedactions": [
+        "rib_iban",
+        "internal_margin"
+      ]
+    }
+  ],
+  "x-rhinobid-human-only-scopes": [
+    "governance:decide_approval",
+    "governance:revoke_approval",
+    "governance:suspend_bid",
+    "governance:manage_policies",
+    "org:manage_members",
+    "agents:manage_tokens",
+    "submissions:reconcile_uncertain"
+  ]
+}

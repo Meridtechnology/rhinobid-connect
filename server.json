@@ -1,0 +1,56 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.rhinotenders/rhinobid-mcp",
+  "title": "RhinoBid Tender Workspace MCP",
+  "description": "MCP server for RhinoBid tender workspace: bids, vault, BOAMP/TED, INSEE, DUME XML & 25 connectors.",
+  "version": "2.0.0",
+  "websiteUrl": "https://bid.rhinotenders.com/integrations",
+  "icons": [
+    {
+      "src": "https://rhinotenders.com/images/rhino-mark.png",
+      "mimeType": "image/png"
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/Meridtechnology/rhinobid-connect",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Revocable RhinoBid agent Bearer token generated in RhinoBid Governance Cockpit. Format: Bearer rb_agt_<token>",
+          "value": "Bearer {rhinobid_agent_token}",
+          "isRequired": true,
+          "isSecret": true,
+          "variables": {
+            "rhinobid_agent_token": {
+              "description": "Your scoped RhinoBid agent token (rb_agt_...)",
+              "isRequired": true,
+              "isSecret": true,
+              "placeholder": "rb_agt_your_agent_token"
+            }
+          }
+        },
+        {
+          "name": "X-Organization-Id",
+          "description": "Explicit legal entity UUID matching your agent token (enforces multi-entity isolation).",
+          "value": "{rhinobid_organization_id}",
+          "isRequired": true,
+          "isSecret": false,
+          "variables": {
+            "rhinobid_organization_id": {
+              "description": "UUID of your RhinoBid organization entity",
+              "isRequired": true,
+              "isSecret": false,
+              "placeholder": "00000000-0000-4000-8000-000000000000"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

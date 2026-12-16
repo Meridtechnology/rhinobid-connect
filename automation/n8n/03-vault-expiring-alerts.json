@@ -1,0 +1,66 @@
+{
+  "name": "RhinoBid - 03 Expiring Vault Document Alert",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "RhinoBid Vault Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rhinobid-vault-alerts"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Filter vault.document_expiring",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-vault-expiring",
+              "leftValue": "={{ $json.headers['x-rhinobid-event'] }}",
+              "rightValue": "vault.document_expiring",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Send Compliance Escalation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 260],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.COMPLIANCE_ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ alert: 'vault_document_expiring', organizationId: $json.body.organizationId, document: $json.body.data }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "RhinoBid Vault Webhook": {
+      "main": [[{ "node": "Filter vault.document_expiring", "type": "main", "index": 0 }]]
+    },
+    "Filter vault.document_expiring": {
+      "main": [[{ "node": "Send Compliance Escalation", "type": "main", "index": 0 }]]
+    }
+  }
+}

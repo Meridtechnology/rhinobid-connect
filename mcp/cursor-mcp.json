@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "rhinobid": {
+      "url": "https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:RHINOBID_AGENT_TOKEN}",
+        "X-Organization-Id": "${env:RHINOBID_ORG_ID}"
+      }
+    }
+  }
+}

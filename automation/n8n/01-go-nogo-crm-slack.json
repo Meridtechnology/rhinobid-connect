@@ -1,0 +1,66 @@
+{
+  "name": "RhinoBid - 01 Go/No-Go Approval to CRM & Slack",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "RhinoBid Signed Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rhinobid-approvals"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Filter Approval Events",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-approval-prefix",
+              "leftValue": "={{ $json.headers['x-rhinobid-event'] }}",
+              "rightValue": "approval.",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Notify Slack / Teams Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 260],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TEAM_NOTIFICATION_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: '[RhinoBid] ' + $json.headers['x-rhinobid-event'] + ' - ' + ($json.body.data.title || $json.body.data.bidId || 'Tender update') }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "RhinoBid Signed Webhook": {
+      "main": [[{ "node": "Filter Approval Events", "type": "main", "index": 0 }]]
+    },
+    "Filter Approval Events": {
+      "main": [[{ "node": "Notify Slack / Teams Webhook", "type": "main", "index": 0 }]]
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "name": "RhinoBid - 02 Contract Awarded to Delivery & Billing",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "RhinoBid Contract Awarded Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rhinobid-contract-awarded"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Only contract.awarded",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-contract-awarded",
+              "leftValue": "={{ $json.headers['x-rhinobid-event'] }}",
+              "rightValue": "contract.awarded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Push Execution Trigger to ERP/Billing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 260],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ERP_BILLING_BRIDGE_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.ERP_BRIDGE_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ organizationId: $json.body.organizationId, occurredAt: $json.body.occurredAt, contract: $json.body.data }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "RhinoBid Contract Awarded Webhook": {
+      "main": [[{ "node": "Only contract.awarded", "type": "main", "index": 0 }]]
+    },
+    "Only contract.awarded": {
+      "main": [[{ "node": "Push Execution Trigger to ERP/Billing", "type": "main", "index": 0 }]]
+    }
+  }
+}

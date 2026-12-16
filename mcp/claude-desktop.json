@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "rhinobid": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp",
+        "--header",
+        "Authorization: Bearer <YOUR_RHINOBID_AGENT_TOKEN>",
+        "--header",
+        "X-Organization-Id: <YOUR_ORGANIZATION_UUID>"
+      ]
+    }
+  }
+}
