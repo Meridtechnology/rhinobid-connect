@@ -38,9 +38,13 @@ test('server.json conforms to MCP Registry 2025-12-11 requirements', () => {
   assert.ok(srv.description.length <= 100, `Description too long (${srv.description.length} > 100)`);
   assert.equal(srv.websiteUrl, 'https://bid.rhinotenders.com/integrations');
   assert.equal(srv.repository.source, 'github');
-  assert.ok(Array.isArray(srv.remotes) && srv.remotes.length === 1);
+  assert.ok(Array.isArray(srv.remotes) && srv.remotes.length === 2);
   assert.equal(srv.remotes[0].type, 'streamable-http');
-  assert.ok(srv.remotes[0].url.startsWith('https://'));
+  assert.equal(srv.remotes[0].url, 'https://mcp.rhinotenders.com/bid');
+  for (const remote of srv.remotes) {
+    assert.equal(remote.type, 'streamable-http');
+    assert.ok(remote.url.startsWith('https://'));
+  }
 });
 
 test('glama.json declares schema and maintainer', () => {

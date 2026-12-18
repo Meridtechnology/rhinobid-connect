@@ -1,5 +1,5 @@
 [mcp_servers.rhinobid]
-url = "https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp"
+url = "https://mcp.rhinotenders.com/bid"
 bearer_token_env_var = "RHINOBID_AGENT_TOKEN"
 
 [mcp_servers.rhinobid.http_headers]

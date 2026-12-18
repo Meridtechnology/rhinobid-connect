@@ -33,14 +33,14 @@ Official open-source **OpenAPI 3.1.0 specification, Postman v2.1 collection, 25-
 
 Connect autonomous bid preparation agents over stateless **Streamable HTTP** (`2025-06-18`, `2025-03-26`, `2024-11-05`):
 
-- **Endpoint:** `POST https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp`
+- **Primary Endpoint:** `POST https://mcp.rhinotenders.com/bid` (direct AWS API Gateway mirror: `https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp`)
 - **Headers:** `Authorization: Bearer rb_agt_<TOKEN>` and `X-Organization-Id: <ORGANIZATION_UUID>`
 
 ### Quick Setup (Claude Code)
 
 ```bash
 claude mcp add --transport http rhinobid \
-  https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp \
+  https://mcp.rhinotenders.com/bid \
   --header "Authorization: Bearer ${RHINOBID_AGENT_TOKEN}" \
   --header "X-Organization-Id: ${RHINOBID_ORG_ID}"
 ```

@@ -4,7 +4,8 @@ Connect **Claude Code**, **Cursor**, **VS Code Copilot**, **OpenAI Codex**, **An
 
 ## Hosted Endpoint & Required Headers
 
-- **Endpoint:** `POST https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp`
+- **Primary Branded Endpoint:** `POST https://mcp.rhinotenders.com/bid`
+- **Direct AWS API Gateway Endpoint:** `POST https://dxzl6dbn97.execute-api.eu-west-1.amazonaws.com/v1/mcp`
 - **Authorization:** `Bearer rb_agt_<YOUR_AGENT_TOKEN>` (issued per legal entity and per role in RhinoBid Governance Cockpit)
 - **Entity Isolation Header:** `X-Organization-Id: <YOUR_ORGANIZATION_UUID>` (any mismatch with the token entity is rejected with `HTTP 409`)
 
